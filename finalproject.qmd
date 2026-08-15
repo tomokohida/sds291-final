@@ -1,0 +1,259 @@
+---
+title: "Final Project: The Likelihood of Health Insurance Coverage based on Poverty Levels"
+author: "Tomoko Hida, Anisha Jain, and Karen Zhao"
+date: "December 17, 2024"
+format: 
+  pdf:
+    keep-tex: true
+    include-in-header: 
+       text: |
+         \usepackage{fvextra}
+         \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+         \DefineVerbatimEnvironment{OutputCode}{Verbatim}{breaklines,commandchars=\\\{\}}
+    geometry: 
+      - left=1in
+      - right=1in
+      - top=1in
+      - bottom=1in
+bibliography: refs.bib
+---
+
+```{r, echo = FALSE, include = FALSE}
+#| message: false
+#| warning: false
+#loading packages
+library(tidyverse)
+library(dplyr)
+library(broom)
+library(kableExtra)
+
+# Loading the case study data
+data <- read_csv("meps_00001.csv.csv")
+
+# checking for NA values
+colSums(is.na(data))
+
+#exploring the data
+table(data$AGE) # ordinal numerical
+table(data$SEX) # coded 1 and 2
+table(data$MARSTAT) # 7 levels, numerical, convert to cat
+table(data$REGIONMEPS) # 5 levels, convert to cat
+table(data$RACEA) # white and non-white
+
+table(data$YRSINUSG) # 5 levels
+table(data$USBORN) # 5 levels, take some out
+table(data$HEALTH) # 7  levels
+table(data$HINOTCOV) # 2 levels yes no
+
+data <- data |>
+  select(AGE, SEX, MARSTAT, RACEA, YRSINUSG, USBORN, HEALTH, POVLEV, HINOTCOV, REGIONMEPS) |>
+  filter(SEX == 1 | SEX == 2)
+
+data <- data |>
+  filter(HEALTH != 0)
+
+data <- data |>
+  filter(YRSINUSG == 0 | YRSINUSG == 1 | YRSINUSG == 2 | YRSINUSG == 3 | YRSINUSG == 4 | YRSINUSG == 5)
+
+data <- data |>
+  filter(USBORN != 97 & USBORN != 99)
+
+data$RACEA <- ifelse(data$RACEA == "100", 1, 0)
+
+data <- data |> 
+  mutate(
+    MARSTAT = fct_recode(as.factor(MARSTAT),
+                     "Married" = "10",
+                     "Widowed" = "20",
+                     "Divorced" = "30",
+                     "Separated" = "40",
+                     "Never Married" = "50")
+  )
+
+#  10   20   30   40   50 
+#5544 1173 1722  232 2610 
+
+#variable selection
+intercept_glm <- glm(HINOTCOV ~ POVLEV, data = data)
+full_model <- glm(HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, data = data)
+
+# First step of the forward selection process
+add1(intercept_glm, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_one <- update(intercept_glm, . ~ . + AGE)
+
+add1(step_one, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_two <- update(step_one, . ~ . + USBORN)
+
+add1(step_two, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_three <- update(step_two, . ~ . + SEX)
+
+add1(step_three, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_four <- update(step_three, . ~ . + YRSINUSG)
+
+add1(step_four, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_five <- update(step_four, . ~ . + RACEA)
+
+add1(step_five, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_six <- update(step_five, . ~ . + MARSTAT)
+
+add1(step_six, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+step_seven <- update(step_six, . ~ . + REGIONMEPS)
+
+add1(step_seven, HINOTCOV ~ POVLEV + AGE + SEX + MARSTAT + REGIONMEPS + RACEA + YRSINUSG + USBORN + HEALTH + HINOTCOV, test = "F")
+
+# Model: HINOTCOV ~ POVLEV + AGE + USBORN + SEX + YRSINUSG + RACEA + MARSTAT + REGIONMEPS
+```
+
+### Abstract
+
+The health insurance system in the United States has significant flaws, including high cost of coverage and difficulty of access, leaving millions uninsured or underinsured. This investigation is primarily focused on health insurance status, and more specifically, how an individual’s poverty level is associated with the odds of having health insurance. Significant explanatory variables were selected using forward variable selection and the AIC, and the fitted logistic regression model with health coverage as a response was used to answer the research question. The analyses reveal that there is a statistically significant association between income level and the odds of being uninsured. Through this statistical analysis, we determine that the American insurance industry and health care system broadly has significant systemic issues that leave poor individuals in increasingly precarious positions.
+
+### Introduction
+
+Access to healthcare in America is a contentious issue, with many Americans not receiving coverage for life-saving medical care. In a 2023 Census Bureau report, researchers determined that for all age groups uninsured rates are higher for those with incomes less than 100% of the poverty line (@keis2023). HealthInsurance.org describes the federal poverty lines, stating that for the contiguous United States, the federal poverty line is approximately 31,000 for a family of four (@norris2024). Our report is interested in a more granular perspective on the impact of a person's poverty level on the odds that they are uninsured. We intend to characterize the significance of this pattern to showcase trends that may not be apparent in national data. 
+
+This report aims to understand how socioeconomic conditions, in terms of an individual's poverty level, are associated with the probability of having health insurance, before and after adjusting for other important predictors of an individual having health insurance coverage.
+
+```{r, echo = FALSE, include = FALSE}
+#| message: false
+#| warning: false
+#variable selection
+# Forward selection using AIC as the metric
+step(intercept_glm, scope = list(lower = intercept_glm, upper = full_model), direction="forward")
+# automated forward selection chooses glm(formula = HINOTCOV ~ POVLEV + AGE + USBORN + SEX + YRSINUSG + RACEA + MARSTAT + REGIONMEPS, data = data)
+```
+
+### Data Description & Exploratory Data Analysis
+
+The original dataset is from the Integrated Public Use Microdata Service, and it contains data collected by various national agencies such as the Census Bureau and the Bureau of Labor Statistics (@ipums2024). This data comes from Americans across the contiguous United States, which represents the broader population that is our target of statistical inference. We are interested in the poverty level of an individual as an explanatory variable to the response variable, coverage status. The poverty level is a continuous numerical number and is defined as a percentage of the poverty line. Note that there are a small number of legitimate negative numbers as the poverty level that represent a net loss of income, for example through business losses. Coverage status is a binary variable, and indicates whether an individual has a form of health insurance or not.
+
+From the data that we extracted from Integrated Public Use Micro-data System (IPUMS) Health Surveys census data repository, we selected the variables HINOTCOV, POVLEV, AGE, SEX, MARSTAT, RACEA, YRSINUSG, USBORN, HEALTH, and POVLEV. These variables include information on whether the individual has health insurance or not (HINOTCOV), the individual’s income as a percentage of the poverty line (POVLEV), the individual’s age (AGE), the sex of the individual (SEX), the marriage status of the individual (MARSTAT), the whether the individual is white or non-white (RACEA), the number of years the individual has lived in the United States (YRSINUSG), whether the individual was born in the United States or not (USBORN), and the individual’s health status (HEALTH).
+
+The data was further cleaned by filtering for only those identifying as Male and Female in the SEX variable, filtering for where Health was reported (where the HEALTH variable did not equal 0, “Not in Universe”), where the number of years lived in the United States YRSINUSG was known, where whether the individual was born in the US or not was known, and organized the RACEA levels to simply be white and nonwhite, by consolidating all nonwhite observations into one level. We reorganized the RACEA variable levels to be white and nonwhite as the proportion of individuals in the data who were white completely outnumbered all instances of other races. We releveled the RACEA variable for simplicity and for more balanced factor levels for race.
+
+The table below describes the distribution of poverty levels for those who are either insured or uninsured. There are 726 individuals who are uninsured and 10555 individuals who are insured in our dataset, and 11150 were removed from the dataset. For those who are uninsured, the minimum, median, maximum, and mean poverty level are less than those same summary statistics for those who have insurance coverage. 
+
+
+```{r, echo = FALSE}
+# Looking at poverty level 
+uninsured <- data |> filter(HINOTCOV == 2) |>
+  summarize(Status = "Uninsured",
+            n = n(),
+            Min_Poverty = min(POVLEV),
+            Median_Poverty = median(POVLEV),
+            Max_Poverty = max(POVLEV),
+            Mean_Poverty = mean(POVLEV),
+            SD = sd(POVLEV))
+
+insured <- data |> filter(HINOTCOV == 1) |>
+  summarize(Status = "Insured",
+            n = n(),
+            Min_Poverty = min(POVLEV),
+            Median_Poverty = median(POVLEV),
+            
+            Max_Poverty = max(POVLEV),
+            Mean_Poverty = mean(POVLEV),
+            SD = sd(POVLEV))
+
+
+# joining the tables of descriptive statistics
+insured_table <- uninsured |>
+  full_join(insured, by = c("Status", "n", "Min_Poverty", "Median_Poverty", "Max_Poverty", "Mean_Poverty", "SD"))
+
+```
+
+```{r, echo = FALSE}
+kable(insured_table)
+```
+The figure above describes the same poverty level distribution for those who are insured and uninsured.
+
+```{r, echo = FALSE}
+#looking at how it changes based on region
+data$REGIONMEPS <- factor(data$REGIONMEPS, levels = c(1, 2, 3, 4), labels = c("Northeast", "Midwest", "South", "West"))
+                          
+data$HINOTCOV <- factor(data$HINOTCOV, levels = c(1, 2), labels = c("Insured", "Uninsured"))
+                          
+ggplot(data, aes(x = factor(HINOTCOV), y = POVLEV, fill = factor(HINOTCOV))) +
+  geom_boxplot() +
+  labs(title = "Poverty level Distribution", x = "Insurance status", y = "Poverty Level ", fill = "Coverage Status") 
+```
+
+
+### Statistical Methods
+
+The modeling process for finding an appropriate combination of the relevant explanatory variables for our response variable of interest HINOTCOV was conducted using a forward selection variable selection technique, using AIC as a metric for comparison. The model that our analysis uses is such that the explanatory variable of interest, POVLEV, must have been included, so our model includes the variables for the individual’s income as a percentage of the poverty line (POVLEV), the individual’s age (AGE), whether the individual was born in the United States or not (USBORN), the sex of the individual (SEX), the number of years the individual has lived in the United States (YRSINUSG), the whether the individual is white or non-white (RACEA), the marriage status of the individual (MARSTAT), and whether the individual lives in the Midwest, West, Northeast, and South (REGIONMEPS). Below is the population model for our logistic regression.
+
+$$logit(\pi(POVLEV_i,AGE_i,USBORN_i,SEX_i,YRSINUSG_i,RACEA_i,MARSTATWidowed_i,$$
+$$MARSTATDivorced_i,MARSTATSeparated_i,MARSTATNever Married_i,REGIONMEPSMidwest_i, REGIONMEPSSouth_i, REGIONMEPSMWest_i)$$
+$$+\beta_{12}(REGIONMEPSSouth_i)+\beta_{13}(REGIONMEPSMWest_i)) = \beta_0 + \beta_1(POVLEV_i)+\beta_2(AGE_i)+\beta_3(USBORN_i)+\beta_4(SEX_i)$$
+$$+\beta_5(YRSINUSG_i)+\beta_6(RACEA_i)+\beta_7(MARSTATWidowed_i)+\beta_8(MARSTATDivorced_i)$$
+$$+\beta_9(MARSTATSeparated_i)+\beta_{10}(MARSTATNever Married_i)+\beta_{11}(REGIONMEPSMidwest_i)$$
+$$+\beta_{12}(REGIONMEPSSouth_i)+\beta_{13}(REGIONMEPSMWest_i)$$
+Let $HINOTCOV_i$ denote whether the $i-th$ individual has health insurance or not, $POVLEV_i$ denote the individual's income as a percentage of the poverty line, $AGE_i$ denote the individual’s age, $USBORN_i$ denote whether the individual was born in the United States or not, $SEX_i$ denote the individual's sex, $YRSINUSG_i$ denote the number of years the individual has lived in the United States, $RACEA_i$ denote whether the individual is white or non-white, $MARSTATWidowed_i$ denote whether the individual is widowed or not, $MARSTATDivorced_i$ denote whether the individual is divorced or not, $MARSTATSeparated$ indicate whether the individual's marriage status is separated or not, $MARSTATNever Married$ indicate whether the individual had never been married or not, $REGIONMEPSMidwest_i$ indicate whether the individual lives in the Midwest or not, $REGIONMEPSSouth_i$ indicate whether the individual lives in the South or not, and$REGIONMEPSMWest_i$ indicate whether the individual lives in the West or not.
+
+The model that considers only the individual's income as a percentage of the poverty line variable to estimate the health insurance status of an individual produces the following parameter estimate, seen in the table below. This indicates the exponentiating value for the odds of not having health insurance given that a study participant is at a particular income level group.
+
+```{r, echo = FALSE}
+# Answering Question 1: How do the odds of having health insurance change depending on percent of the poverty line?
+
+# Fitting the logistic regression line for health insurance status as a function of income as percent of poverty lines 
+og_model <- glm(HINOTCOV ~ POVLEV, data = data, family = binomial)
+
+# Representing the logistic regression table as a data frame (i.e., tidying the summary() output)
+og_model_table <- summary(og_model)$coefficients
+
+# Creating a nicely formatted table from the data frame using the kable package
+og_model_table |> kbl(col.names = c("Estimate", "Std. Error", "t value", "Pr(>|t|)"), align = "c", booktabs = T, linesep="", digits = c(6, 6, 4, 4)) |> kable_classic(full_width = F, latex_options = c("HOLD_position"))
+```
+
+```{r, echo = FALSE, message=FALSE, warning = FALSE}
+kable(exp(confint(og_model)))
+```
+
+For the simple logistic regression model relating poverty level and health insurance status, a 1% percent increase in an individual's income as a percentage of the poverty line was associated with an estimated 0.9971959 multiplicative change in the odds of being uninsured. 
+
+We are 95% confident that  a 1% percent increase in an individual's income as a percentage of the poverty line was associated with between a 0.9968117 and 0.9975655 times change in the odds of being uninsured. 
+
+
+The table below indicates the estimates of our logistic regression parameters, and their accompanying standard errors as well as their respective statistical significance as measured by the p-values.
+
+```{r, echo = FALSE}
+#| echo: false
+#Answering Question 2: What does this relationship look like after adjusting for other important predictors of having health insurance?
+
+# Fitting the logistic regression line for health insurance status as a function of income as percent of poverty line, with the model found with lowest AIC through step-wise selection
+new_model <- glm(HINOTCOV ~ POVLEV + AGE + USBORN + SEX + YRSINUSG + RACEA + MARSTAT + REGIONMEPS, data = data, family = binomial)
+
+# Representing the logistic regression table as a data frame (i.e., tidying the summary() output)
+new_model_table <- summary(new_model)$coefficients
+
+# Creating a nicely formatted table from the data frame using the kable package
+new_model_table |> kbl(col.names = c("Estimate", "Std. Error", "t value", "Pr(>|t|)"), align = "c", booktabs = T, linesep="", digits = c(6, 6, 4, 4)) |> kable_classic(full_width = F, latex_options = c("HOLD_position"))
+```
+
+```{r, echo = FALSE, message = FALSE, warning = FALSE}
+kable(exp(confint(new_model)))
+```
+
+Holding all other important predictors of health insurance coverage status constant, a 1% percent increase in an individual's income as a percentage of the poverty line was associated with an estimated 0.9972917 times change in the odds of not having health insurance. 
+
+We are 95% confident that  a 1% percent increase in an individual's income as a percentage of the poverty line was associated with between a 0.9968681	and 0.9976982 times change in the odds of being uninsured, given other important predictors of health insurance coverage status. 
+
+Both of the 95% confidence intervals associated with income as percentage of the poverty line (before and after adjusting for other important predictors of having health insurance) do not include an odds ratio of 1 within their ranges. An odds ratio of 1 means that the odds of being uninsured does not change as an individual’s income increases. This indicates that there is statistically significant evidence for the association between an individual’s poverty level and their odds of being uninsured. If the odds ratio of 1 is not contained within the 95% confidence interval, we can consider it an implausible value for the true odds ratio of uninsurance  associated with income increase at the alpha level of 0.05.
+
+## Discussion
+
+Through this report, we aimed to find how the poverty level of an individual is associated with the odds of having health insurance. We also were interested in which variables are significant for predicting the odds of having health insurance. After adjusting for these important variables, we aimed to understand if the poverty level was still significantly associated with the odds of having health insurance. First we tested a simple model with the only predictor being the poverty level of an individual, and found that this predictor was statistically significant. We are 95% confident that  a 1% percent increase in an individual's income as a percentage of the poverty line was associated with between a 0.9968117 and 0.9975655 times change in the odds of being uninsured, and we are 95% confident that a 1% percent increase in an individual's income as a percentage of the poverty line was associated with between a 0.9968681	and 0.9976982 times change in the odds of being uninsured _given other important predictors of health insurance coverage status._
+
+Then we performed an analysis of possible variables and adjusted the simple model with the following factors: the individual’s age, whether the individual was born in the US or not, the individual’s sex, the number of years the individual has lived in the US, weather the individual is white or non-white, and the marriage status of the individual. After adjusting for these factors, we determined that poverty level remained a statistically significant predictor of whether an individual was uninsured or not. Ultimately we found that poverty level is an important determinant of whether someone has health insurance coverage or not, indicating that the American insurance industry and health care system broadly has significant systemic issues that leave poor individuals in increasingly precarious positions. 
+
+Much of our variable selection process could be expanded to include variables that may be important in a domain specific setting. In the IPUMS dataset, there were many variables describing individuals' lives, including socioeconomic factors, health factors, and more. We chose a subset of these factors to perform variable selection on, but there may have been other factors that were missed that could have contributed significantly to our model. Additionally, in our analysis we simplified the racial factors to simply white and non-white, but disaggregating this factor could provide more granular information about how variables associate with each other. 
+
+\newpage
